@@ -68,6 +68,8 @@ void ExcitonTB::initializeExcitonAttributes(const ExcitonConfiguration& cfg){
 
     initializeExcitonAttributes(ncell, bands, parameters, Q);
 
+    this->nbands_ = nbands;
+
     std::vector<arma::s64> valence, conduction;
     for(int i = 0; i < bands.n_elem; i++){
         if (bands(i) <= 0){
@@ -110,7 +112,7 @@ ExcitonTB::ExcitonTB(const SystemConfiguration& config, int ncell, const arma::i
 
     initializeExcitonAttributes(ncell, bands, parameters, Q);
 
-    if (bands.n_elem > excitonbasisdim){
+    if (bands.n_elem > system->basisdim){
         cout << "Error: Number of bands cannot be higher than actual material bands" << endl;
         exit(1);
     }
@@ -143,6 +145,9 @@ ExcitonTB::ExcitonTB(const SystemConfiguration& config, int ncell, const arma::i
 ExcitonTB::ExcitonTB(const SystemConfiguration& config, int ncell, int nbands, int nrmbands, 
                      const arma::rowvec& parameters, const arma::rowvec& Q) : 
                      ExcitonTB(config, ncell, {}, parameters, Q){
+
+    this->nbands_ = nbands;
+    this->nrmbands_ = nrmbands;
     
     if (2*nbands > system->basisdim){
         cout << "Error: Number of bands cannot be higher than actual material bands" << endl;
@@ -209,6 +214,9 @@ ExcitonTB::ExcitonTB(std::shared_ptr<SystemTB> sys, int ncell, const arma::ivec&
 ExcitonTB::ExcitonTB(std::shared_ptr<SystemTB> sys, int ncell, int nbands, int nrmbands, 
                      const arma::rowvec& parameters, const arma::rowvec& Q) : 
                      ExcitonTB(sys, ncell, {}, parameters, Q) {
+
+    this->nbands_ = nbands;
+    this->nrmbands_ = nrmbands;
     
     if (2*nbands > system->basisdim){
         cout << "Error: Number of bands cannot be higher than actual material bands" << endl;

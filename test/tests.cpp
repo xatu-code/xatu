@@ -4,6 +4,8 @@
 #include <stdlib.h>
 #include <string>
 #include <vector>
+#include <cstring>
+#include <new>
 
 #include <xatu.hpp>
 
@@ -13,6 +15,74 @@
 #define eps0 8.8541878E-12
 #endif
 
+
+TEST(ExcitonInitialization, SpectrumDoesNotDependOnPreviousMemoryContents){
+    xatu::SystemConfiguration config("../examples/material_models/hBN.model");
+    double referenceEnergy = 0.0;
+
+    for (int pattern : {0x00, 0x40, 0xff}){
+        SCOPED_TRACE(pattern);
+        // Reproduce reused storage without relying on the stack's previous contents.
+        alignas(xatu::ExcitonTB) unsigned char storage[sizeof(xatu::ExcitonTB)];
+        std::memset(storage, pattern, sizeof(storage));
+        auto destroy = [](xatu::ExcitonTB* exciton){ exciton->~ExcitonTB(); };
+        std::unique_ptr<xatu::ExcitonTB, decltype(destroy)> exciton(
+            new (storage) xatu::ExcitonTB(config, 4, 1, 0, {1, 1, 10}), destroy);
+
+        EXPECT_DOUBLE_EQ(exciton->scissor, 0.0);
+        EXPECT_DOUBLE_EQ(exciton->regularization, 0.0);
+        EXPECT_EQ(exciton->excitonbasisdim, 0u);
+        EXPECT_EQ(exciton->nbands, 1);
+        EXPECT_EQ(exciton->nrmbands, 0);
+
+        exciton->brillouinZoneMesh(4);
+        exciton->initializeHamiltonian();
+        EXPECT_DOUBLE_EQ(exciton->regularization, exciton->system->a);
+        exciton->BShamiltonian();
+        auto result = exciton->diagonalize("diag", 1);
+        ASSERT_FALSE(result->eigval.empty());
+        if (pattern == 0){
+            referenceEnergy = result->eigval(0);
+        }
+        EXPECT_NEAR(result->eigval(0), referenceEnergy, 1E-10);
+    }
+}
+
+TEST(ExcitonInitialization, ConstructorVariantsPreserveParameters){
+    xatu::SystemConfiguration config("../examples/material_models/hBN_spinful.model");
+    auto system = std::make_shared<xatu::SystemTB>(config);
+
+    xatu::ExcitonTB fromConfig(config, 4, 1, 1, {1, 1, 10});
+    xatu::ExcitonTB fromSystem(system, 4, 1, 1, {1, 1, 10});
+    for (const auto* exciton : {&fromConfig, &fromSystem}){
+        EXPECT_EQ(exciton->nbands, 1);
+        EXPECT_EQ(exciton->nrmbands, 1);
+        EXPECT_EQ(exciton->valenceBands(0), 0);
+        EXPECT_EQ(exciton->conductionBands(0), 3);
+        EXPECT_DOUBLE_EQ(exciton->scissor, 0.0);
+        EXPECT_DOUBLE_EQ(exciton->regularization, 0.0);
+    }
+
+    // Explicit bands must be checked against the system dimension before the BSE exists.
+    xatu::ExcitonTB bandsFromConfig(config, 4, arma::ivec{-1, 2}, {1, 1, 10});
+    xatu::ExcitonTB bandsFromSystem(system, 4, arma::ivec{-1, 2}, {1, 1, 10});
+    for (const auto* exciton : {&bandsFromConfig, &bandsFromSystem}){
+        EXPECT_EQ(exciton->valenceBands(0), 0);
+        EXPECT_EQ(exciton->conductionBands(0), 3);
+        EXPECT_EQ(exciton->excitonbasisdim, 0u);
+        EXPECT_DOUBLE_EQ(exciton->scissor, 0.0);
+        EXPECT_DOUBLE_EQ(exciton->regularization, 0.0);
+    }
+
+    xatu::ExcitonConfiguration settings("./data/hBN_spinless.txt");
+    settings.excitonInfo.scissor = 1.25;
+    settings.excitonInfo.regularization = 0.75;
+    xatu::ExcitonTB configured(config, settings);
+    EXPECT_EQ(configured.nbands, settings.excitonInfo.nbands);
+    EXPECT_EQ(configured.nrmbands, 0);
+    EXPECT_DOUBLE_EQ(configured.scissor, 1.25);
+    EXPECT_DOUBLE_EQ(configured.regularization, 0.75);
+}
 
 TEST(FileParsing, ModelfileParsing){
 
@@ -799,6 +869,39 @@ TEST(hBNTest, AnisotropicConductivity){
     double expectedTotalOscillator = 47.4140064;
     EXPECT_NEAR(cum_norm_vme_ex, expectedTotalOscillator, 1E-6);
 
+}
+
+TEST(hBNTest, SelfEnergyContribution){
+    
+    std::cout.clear();
+    std::cout << std::setw(50) << std::left << "Testing TB hBN self-energy contribution (fulldiag)... " << std::endl;
+    std::cout.setstate(std::ios_base::failbit);
+    
+    int ncell = 30;
+    int nstates = 4;
+    
+    std::string modelfile = "../examples/material_models/hBN.model";    
+    xatu::SystemConfiguration config(modelfile);
+    
+    xatu::ExcitonTB exciton = xatu::ExcitonTB(config, ncell, 1, 0, {1, 1, 10});
+    exciton.setExchange(true);
+    exciton.setSelfEnergy(true);
+    
+    exciton.brillouinZoneMesh(ncell);
+    exciton.initializeHamiltonian();
+    exciton.BShamiltonian();
+    auto results = exciton.diagonalize("diag", nstates);
+    
+    auto energies = xatu::detectDegeneracies(results->eigval, nstates, 6);
+    
+    std::vector<std::vector<double>> expectedEnergies = {{4.978280, 2}, 
+                                                         {5.790652, 1},
+                                                         {5.807516, 1}};
+    
+    for(uint i = 0; i < energies.size(); i++){
+        EXPECT_NEAR(energies[i][0], expectedEnergies[i][0], 1E-4);
+        EXPECT_EQ(energies[i][1], expectedEnergies[i][1]);
+    }
 }
 
 TEST(MoS2Test, FullDiagonalization){

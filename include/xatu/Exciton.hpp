@@ -29,18 +29,19 @@ class Exciton {
         std::shared_ptr<T> system_;
 
         // General Exciton attributes
-        int ncell_, nbands_, nrmbands_;
-        uint32_t totalCells_, excitonbasisdim_;
-        double scissor_;
+        int ncell_ = 0, nbands_ = 0, nrmbands_ = 0;
+        uint32_t totalCells_ = 0, excitonbasisdim_ = 0;
+        double scissor_ = 0.0;
         arma::ivec bands_, valenceBands_, conductionBands_;
         arma::uvec bandList_;
         arma::imat basisStates_;
         arma::rowvec Q_;
-        double cutoff_;
+        double cutoff_ = 0.0;
         arma::cx_mat HBS_;
 
         // Flags
         bool exchange = false;
+        bool selfenergy = false;
 
         // Internals for BSE
         arma::mat eigvalKStack_, eigvalKQStack_;
@@ -101,6 +102,8 @@ class Exciton {
         void setCutoff(double);
         void setScissor(double);
         void setExchange(bool);
+        void setSelfEnergy(bool);
+        
 
     protected:
         void initializeBasis();

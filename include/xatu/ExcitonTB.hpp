@@ -29,7 +29,7 @@ class ExcitonTB : public Exciton<SystemTB> {
         
         // Keldysh potential constants
         double eps_m_, eps_s_, r0_, ry_, rz_;
-        double regularization_;
+        double regularization_ = 0.0;
 
         // Flags
         std::string gauge_ = "lattice";
